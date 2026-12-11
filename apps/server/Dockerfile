@@ -19,7 +19,7 @@ ENV CMS_PYTHON=/opt/cms-venv/bin/python \
 FROM base AS pruner
 WORKDIR /app
 COPY . .
-RUN bunx turbo prune server --docker
+RUN bun x turbo prune server --docker
 
 FROM base AS installer
 WORKDIR /app
