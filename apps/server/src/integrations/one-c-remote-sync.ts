@@ -41,6 +41,28 @@ export interface RemoteDependencies {
 	result(externalId: string): Promise<unknown>;
 }
 
+const safeFailureCodes = new Set([
+	"employee_email_conflict",
+	"assignment_id_mismatch",
+	"assignment_not_found",
+	"confirmation_id_mismatch",
+	"invalid_remote_cursor",
+]);
+
+function safeFailureCode(error: unknown, fallback: string) {
+	if (!(error instanceof Error)) return fallback;
+	if (
+		/^(?:onec_http|access_provision_http|assignment_import_http)_\d{3}$/.test(
+			error.message,
+		)
+	) {
+		return error.message;
+	}
+	if (safeFailureCodes.has(error.message)) return error.message;
+	if (error.name === "ZodError") return "invalid_response";
+	return fallback;
+}
+
 export async function runRemoteCycle(deps: RemoteDependencies) {
 	const counts = {
 		profiles: 0,
@@ -48,6 +70,26 @@ export async function runRemoteCycle(deps: RemoteDependencies) {
 		assignments: 0,
 		confirmations: 0,
 		errors: 0,
+	};
+	let loggedErrors = 0;
+	let suppressedErrors = 0;
+	const logItemError = (
+		stage: string,
+		entityId: string,
+		error: unknown,
+		fallback: string,
+	) => {
+		counts.errors++;
+		if (loggedErrors >= 10) {
+			suppressedErrors++;
+			return;
+		}
+		loggedErrors++;
+		console.error("[1C HTTP] synchronization item failed", {
+			stage,
+			entityId,
+			code: safeFailureCode(error, fallback),
+		});
 	};
 	let offset = 0;
 	for (;;) {
@@ -58,8 +100,13 @@ export async function runRemoteCycle(deps: RemoteDependencies) {
 			try {
 				await deps.syncProfile(employee);
 				counts.profiles++;
-			} catch {
-				counts.errors++;
+			} catch (error) {
+				logItemError(
+					"profile_sync",
+					employee.id,
+					error,
+					"profile_sync_failed",
+				);
 			}
 		}
 		if (page.nextOffset === null) break;
@@ -68,10 +115,13 @@ export async function runRemoteCycle(deps: RemoteDependencies) {
 	}
 	const accessPage = accesses.parse(await deps.request("/access-requests"));
 	for (const { id, requestId, ...employee } of accessPage.items) {
+		let stage = "access_provision";
 		try {
 			const response = await deps.provision(employee);
-			if (!response.ok) throw new Error("provision_failed");
+			if (!response.ok)
+				throw new Error(`access_provision_http_${response.status}`);
 			provisioned.parse(await response.json());
+			stage = "access_ack";
 			accepted.parse(
 				await deps.request(`/access-requests/${id}/ack`, {
 					requestId,
@@ -79,32 +129,54 @@ export async function runRemoteCycle(deps: RemoteDependencies) {
 				}),
 			);
 			counts.access++;
-		} catch {
-			counts.errors++;
+		} catch (error) {
+			logItemError(
+				stage,
+				id,
+				error,
+				stage === "access_ack"
+					? "access_ack_failed"
+					: "access_provision_failed",
+			);
 		}
 	}
 	const assignmentPage = assignments.parse(await deps.request("/assignments"));
 	for (const { externalId } of assignmentPage.items) {
+		let stage = "assignment_claim";
 		try {
 			const packet = await deps.request(`/assignments/${externalId}/claim`, {});
 			if (claim.parse(packet).externalId !== externalId)
 				throw new Error("assignment_id_mismatch");
+			stage = "assignment_import";
 			const response = await deps.importAssignment(packet);
-			if (!response.ok) throw new Error("import_failed");
+			if (!response.ok)
+				throw new Error(`assignment_import_http_${response.status}`);
 			counts.assignments++;
+			stage = "assignment_result";
 			const result = await deps.result(externalId);
 			const parsed = confirmation.parse(result);
 			if (parsed.externalId !== externalId)
 				throw new Error("confirmation_id_mismatch");
 			if (parsed.status === "signed") {
+				stage = "assignment_confirmation";
 				accepted.parse(
 					await deps.request(`/assignments/${externalId}/confirmation`, result),
 				);
 				counts.confirmations++;
 			}
-		} catch {
-			counts.errors++;
+		} catch (error) {
+			logItemError(
+				stage,
+				externalId,
+				error,
+				`${stage}_failed`,
+			);
 		}
+	}
+	if (suppressedErrors > 0) {
+		console.warn("[1C HTTP] additional item errors omitted", {
+			count: suppressedErrors,
+		});
 	}
 	return counts;
 }
