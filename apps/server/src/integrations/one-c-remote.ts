@@ -6,7 +6,12 @@ import { createRemoteRequest, runRemoteCycle } from "./one-c-remote-sync";
 
 export function startRemoteOneCSync() {
 	const url = process.env.ONE_C_REMOTE_URL;
-	if (!url) return () => {};
+	if (!url) {
+		console.info(
+			"[1C HTTP] remote synchronization disabled: ONE_C_REMOTE_URL is not set",
+		);
+		return () => {};
+	}
 	const interval = Number(process.env.ONE_C_REMOTE_POLL_MS || 10000);
 	if (!Number.isInteger(interval) || interval < 5000 || interval > 300000) {
 		throw new Error("ONE_C_REMOTE_POLL_MS must be between 5000 and 300000");
@@ -64,15 +69,24 @@ export function startRemoteOneCSync() {
 					return exportAssignment(assignment);
 				},
 			});
-			if (counts.access || counts.confirmations || counts.errors)
-				console.info("[1C HTTP]", counts);
+			if (counts.errors > 0) {
+				console.warn(
+					"[1C HTTP] synchronization cycle completed with errors",
+					counts,
+				);
+			} else {
+				console.info("[1C HTTP] synchronization cycle completed", counts);
+			}
 		} catch (error) {
 			// Only transport status codes are logged. Never log response bodies or credentials.
 			const code =
 				error instanceof Error && /^onec_http_\d{3}$/.test(error.message)
 					? error.message
 					: "sync_failed";
-			console.error("[1C HTTP]", code);
+			console.error(
+				"[1C HTTP] synchronization cycle failed",
+				code,
+			);
 		} finally {
 			if (!stopped) {
 				timer = setTimeout(tick, interval);
@@ -82,7 +96,9 @@ export function startRemoteOneCSync() {
 	};
 	timer = setTimeout(tick, 0);
 	timer.unref();
-	console.info("[1C HTTP] remote synchronization enabled");
+	console.info("[1C HTTP] remote synchronization enabled", {
+		intervalMs: interval,
+	});
 	return () => {
 		stopped = true;
 		clearTimeout(timer);
