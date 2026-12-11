@@ -27,4 +27,4 @@ COPY --from=builder /app/apps/server ./apps/server
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
 EXPOSE 3000
-CMD ["bun", "run", "--filter=server", "start"]
+CMD ["sh", "-c", "bun run --cwd packages/database db:migrate && exec bun run --filter=server start"]
