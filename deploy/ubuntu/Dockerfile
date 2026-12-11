@@ -28,4 +28,4 @@ RUN useradd --system --uid 10001 --create-home otpb
 COPY --from=build --chown=10001:10001 /app /app
 USER otpb
 EXPOSE 3000 3001
-CMD ["bun", "run", "--cwd", "apps/server", "start"]
+CMD ["sh", "-c", "bun run --cwd packages/database db:migrate && exec bun run --cwd apps/server start"]

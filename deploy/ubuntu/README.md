@@ -36,11 +36,11 @@ chmod 600 deploy/ubuntu/.env
 ```bash
 docker compose --env-file deploy/ubuntu/.env -f deploy/ubuntu/compose.yml build api
 docker compose --env-file deploy/ubuntu/.env -f deploy/ubuntu/compose.yml up -d db
-# Применение схемы к новой базе. При обновлении существующей сначала сделайте backup.
-docker compose --env-file deploy/ubuntu/.env -f deploy/ubuntu/compose.yml run --rm api bun run --cwd packages/database db:push
 docker compose --env-file deploy/ubuntu/.env -f deploy/ubuntu/compose.yml up -d
 docker compose --env-file deploy/ubuntu/.env -f deploy/ubuntu/compose.yml ps
 ```
+
+Перед запуском API контейнер выполняет `drizzle-kit migrate` по файлам из `packages/database/drizzle/migrations`. Для новой пустой базы начальная миграция создаст таблицы автоматически. Существующую базу, ранее созданную через `db:push`, нельзя запускать с этой начальной миграцией без baseline: миграция попытается повторно создать уже существующие таблицы. Перед обновлением такой базы сделайте резервную копию и отдельно подготовьте baseline истории Drizzle; не удаляйте данные и не запускайте `db:push` поверх рабочей базы.
 
 `PUBLIC_URL` встраивается в production-сборку браузера. После смены домена пересоберите образ. Серверный SSR обращается к API по внутреннему `http://api:3000`. Caddy отправляет `/rpc` и `/api/auth` в API, остальные запросы — в production PWA на 3001. Для обновления меняйте один согласованный образ API и web.
 

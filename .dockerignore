@@ -6,6 +6,7 @@ node_modules
 .turbo
 **/.turbo
 **/dist
+**/*.tsbuildinfo
 **/.output
 *.dt
 **/*.dt
