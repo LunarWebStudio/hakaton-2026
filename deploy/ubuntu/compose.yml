@@ -1,0 +1,68 @@
+name: otpb
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ot_pwa
+      POSTGRES_USER: ot_pwa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ot_pwa -d ot_pwa"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    image: otpb-app:ubuntu
+    build:
+      context: ../..
+      dockerfile: deploy/ubuntu/Dockerfile
+      args:
+        PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://ot_pwa:${POSTGRES_PASSWORD}@db:5432/ot_pwa
+      FRONTEND_URL: ${PUBLIC_URL}
+      BACKEND_URL: ${PUBLIC_URL}
+      VITE_SERVER_URL_INTERNAL: http://api:3000
+      VITE_DEMO_LAN_ORIGIN: ""
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r=await fetch('http://127.0.0.1:3000/api/auth/get-session');process.exit(r.ok?0:1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+  web:
+    image: otpb-app:ubuntu
+    command: ["bun", "apps/web/.output/server/index.mjs"]
+    env_file: .env
+    environment:
+      PORT: "3001"
+      HOST: 0.0.0.0
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - web
+volumes:
+  pgdata:
+  caddydata:
+  caddyconfig:

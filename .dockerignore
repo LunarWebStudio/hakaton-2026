@@ -1,0 +1,16 @@
+.git
+.env
+**/.env
+node_modules
+**/node_modules
+.turbo
+**/.turbo
+**/dist
+**/.output
+*.dt
+**/*.dt
+*.cf
+**/*.cf
+*.1CD
+**/*.1CD
+**/*.log

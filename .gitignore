@@ -1,0 +1,10 @@
+node_modules
+.turbo
+out
+.env
+
+.DS_Store
+
+# Local 1C databases and exports
+*.dt
+*.1CD

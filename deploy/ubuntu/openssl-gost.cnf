@@ -1,0 +1,15 @@
+# OpenSSL 3 default provider and Ubuntu GOST engine.
+openssl_conf = openssl_init
+[openssl_init]
+providers = providers
+engines = engines
+[providers]
+default = default_provider
+[default_provider]
+activate = 1
+[engines]
+gost = gost_engine
+[gost_engine]
+engine_id = gost
+default_algorithms = ALL
+init = 1

@@ -1,0 +1,29 @@
+{
+	"name": "@lunarweb/telegram",
+	"module": "src/index.ts",
+	"type": "module",
+	"scripts": {
+		"dev": "tsc --watch",
+		"build": "tsc",
+		"check:types": "tsc --noEmit",
+		"check:lint": "biome check",
+		"tg:webhook": "bun run src/webhook.ts"
+	},
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"devDependencies": {
+		"@types/bun": "latest"
+	},
+	"peerDependencies": {
+		"typescript": "^5"
+	},
+	"dependencies": {
+		"@lunarweb/env": "workspace:*",
+		"@telegram-apps/init-data-node": "^2.0.10",
+		"grammy": "^1.40.0"
+	}
+}
